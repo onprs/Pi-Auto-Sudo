@@ -1,0 +1,65 @@
+{
+  "name": "pi-auto-sudo",
+  "version": "0.1.0",
+  "description": "Non-interactive sudo for Pi and MCP agents: run privileged commands without hanging on a password prompt.",
+  "type": "module",
+  "license": "MIT",
+  "author": "onprs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/onprs/pi-auto-sudo.git"
+  },
+  "homepage": "https://github.com/onprs/pi-auto-sudo#readme",
+  "bugs": {
+    "url": "https://github.com/onprs/pi-auto-sudo/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "mcp",
+    "mcp-server",
+    "sudo",
+    "agent",
+    "automation"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "bin": {
+    "pi-auto-sudo": "./src/cli.js",
+    "pi-auto-sudo-askpass": "./bin/pi-auto-sudo-askpass"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "AGENTS.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/pi/index.js"
+    ]
+  },
+  "scripts": {
+    "test": "node --test",
+    "start": "node ./src/cli.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-tui": "1.10.0",
+    "typebox": "1.3.27"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
