@@ -97,8 +97,10 @@ function makeCommandCtx() {
   };
 }
 
-test("registers sudo_exec, bash guard, lifecycle hooks, and /auto-sudo", () => {
-  const harness = setupPi({ env: createFakeSudo({ FAKE_SUDO_MODE: "nopasswd" }).env });
+test("registers sudo_exec, bash guard, lifecycle hooks, and /auto-sudo", (t) => {
+  const fake = createFakeSudo({ FAKE_SUDO_MODE: "nopasswd" });
+  t.after(fake.cleanup);
+  const harness = setupPi({ env: fake.env });
   const tool = harness.tools.get("sudo_exec");
   assert.ok(tool);
   assert.equal(tool.executionMode, "sequential");
@@ -111,8 +113,10 @@ test("registers sudo_exec, bash guard, lifecycle hooks, and /auto-sudo", () => {
   assert.ok((harness.events.get("session_shutdown") ?? []).length === 1);
 });
 
-test("tool_call guard blocks interactive sudo and respects interceptBash", () => {
-  const harness = setupPi({ env: createFakeSudo().env });
+test("tool_call guard blocks interactive sudo and respects interceptBash", (t) => {
+  const fake = createFakeSudo();
+  t.after(fake.cleanup);
+  const harness = setupPi({ env: fake.env });
   const guard = harness.events.get("tool_call")[0];
 
   assert.equal(guard({ toolName: "bash", input: { command: "sudo apt update" } })?.block, true);
