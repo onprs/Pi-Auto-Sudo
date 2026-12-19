@@ -19,7 +19,7 @@ Usage:
 
 Pi extension:
   pi install npm:${pkg.name}
-  pi install git:github.com/onprs/pi-auto-sudo
+  pi install git:github.com/onprs/Pi-Auto-Sudo
 `;
 
 function collectCheckCommand(args) {

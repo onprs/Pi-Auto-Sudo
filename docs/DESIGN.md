@@ -6,7 +6,7 @@
 
 - 当 agent 需要 root 权限时，命令不再卡在无法应答的 sudo 密码提示上。
 - 同时提供 Pi 扩展与标准 stdio MCP server，共用执行核心。
-- 支持 `pi install npm:pi-auto-sudo`、`pi install git:github.com/onprs/pi-auto-sudo`、`npx pi-auto-sudo mcp` 以及 GitHub 来源运行。
+- 支持 `pi install npm:pi-auto-sudo`、`pi install git:github.com/onprs/Pi-Auto-Sudo`、`npx pi-auto-sudo mcp` 以及 GitHub 来源运行。
 - 密码不进入模型上下文、工具参数、进程 argv 或输出。
 
 ## 非目标

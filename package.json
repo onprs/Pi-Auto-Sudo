@@ -1,17 +1,17 @@
 {
   "name": "pi-auto-sudo",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Non-interactive sudo for Pi and MCP agents: run privileged commands without hanging on a password prompt.",
   "type": "module",
   "license": "MIT",
   "author": "onprs",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/onprs/pi-auto-sudo.git"
+    "url": "git+https://github.com/onprs/Pi-Auto-Sudo.git"
   },
-  "homepage": "https://github.com/onprs/pi-auto-sudo#readme",
+  "homepage": "https://github.com/onprs/Pi-Auto-Sudo#readme",
   "bugs": {
-    "url": "https://github.com/onprs/pi-auto-sudo/issues"
+    "url": "https://github.com/onprs/Pi-Auto-Sudo/issues"
   },
   "keywords": [
     "pi-package",

@@ -39,7 +39,7 @@
    - 用户明确要求从 GitHub 安装，或 npm 安装失败时使用 GitHub：
 
      ```bash
-     pi install git:github.com/onprs/pi-auto-sudo
+     pi install git:github.com/onprs/Pi-Auto-Sudo
      ```
 
 3. 检查工具冲突：
@@ -86,7 +86,7 @@
      "mcpServers": {
        "pi-auto-sudo": {
          "command": "npx",
-         "args": ["-y", "github:onprs/pi-auto-sudo", "mcp"]
+         "args": ["-y", "github:onprs/Pi-Auto-Sudo", "mcp"]
        }
      }
    }
@@ -136,8 +136,8 @@
 - **出现两个 `sudo_exec` 工具**：同一会话启用了多个提供该工具的扩展。询问用户保留哪一个。
 - **`SUDO_PASSWORD_FILE` 被拒绝**：让用户执行 `chmod 600 <文件路径>`，并确认文件只包含密码。
 - **桌面弹窗没有出现**：确认有图形显示（`DISPLAY` 或 `WAYLAND_DISPLAY`）并安装了 `zenity` 或 `kdialog`；否则改用密码文件。
-- **npm 安装失败或找不到包**：检查网络和 npm 配置；如果包尚不可用，改用 GitHub 安装或 `npx -y github:onprs/pi-auto-sudo mcp`。
+- **npm 安装失败或找不到包**：检查网络和 npm 配置；如果包尚不可用，改用 GitHub 安装或 `npx -y github:onprs/Pi-Auto-Sudo mcp`。
 - **GitHub 安装失败**：确认系统有 `git`。也可以改用 npm 来源。
 - **Pi 中找不到 `/auto-sudo`**：让用户重启或重载 Pi，并确认 `pi list` 包含 `pi-auto-sudo`。
 - **Windows**：说明原生 Windows 没有 sudo，需要 WSL 或 Linux/macOS 环境。
-- **需要查看诊断信息**：运行 `npx -y pi-auto-sudo doctor`（npm 不可用时运行 `npx -y github:onprs/pi-auto-sudo doctor`）。该命令不会执行提权操作，也不会输出密码。
+- **需要查看诊断信息**：运行 `npx -y pi-auto-sudo doctor`（npm 不可用时运行 `npx -y github:onprs/Pi-Auto-Sudo doctor`）。该命令不会执行提权操作，也不会输出密码。

@@ -27,7 +27,7 @@ pi install npm:pi-auto-sudo
 通过 GitHub：
 
 ```bash
-pi install git:github.com/onprs/pi-auto-sudo
+pi install git:github.com/onprs/Pi-Auto-Sudo
 ```
 
 安装后重载或重启 Pi。如果其他已安装扩展也提供名为 `sudo_exec` 的工具，请只保留其中一个。
@@ -71,7 +71,7 @@ npm install -g pi-auto-sudo
   "mcpServers": {
     "pi-auto-sudo": {
       "command": "npx",
-      "args": ["-y", "github:onprs/pi-auto-sudo", "mcp"]
+      "args": ["-y", "github:onprs/Pi-Auto-Sudo", "mcp"]
     }
   }
 }
@@ -163,7 +163,7 @@ Pi 命令：
 - `/auto-sudo` 或 `/auto-sudo status`：查看密码缓存状态
 - `/auto-sudo forget`：立即清除已缓存的密码
 
-命令行诊断（已全局安装时可省略前缀 `npx -y`；只通过 GitHub 安装时使用 `npx -y github:onprs/pi-auto-sudo`）：
+命令行诊断（已全局安装时可省略前缀 `npx -y`；只通过 GitHub 安装时使用 `npx -y github:onprs/Pi-Auto-Sudo`）：
 
 ```bash
 npx -y pi-auto-sudo doctor
