@@ -48,7 +48,7 @@ npm 包通过 `package.json` 的 `pi.extensions` 指向 `src/pi/index.js`；两�
 `SudoExecutor.run()` 串行执行每次请求（内部队列），避免多个请求同时触发密码弹窗或竞争缓存。
 
 1. **校验输入**：`command` 必须是非空 argv 字符串数组，禁止以 `sudo` 开头；`reason` 必填且不超过 1000 字符；`cwd` 必须是已存在目录；超时限制在 1 秒到 30 分钟。
-2. **确认**：Pi 扩展在确认策略要求时先展示完整命令与 `reason`。用户拒绝则直接结束，不启动任何 sudo 进程。MCP 模式没有服务端确认框，依赖 MCP 客户端自身的工具审批。
+2. **确认**：Pi 扩展在确认策略要求时先展示单行截断后的命令摘要与 `reason` 摘要，避免超长或多行命令占满终端遮挡选项。用户拒绝则直接结束，不启动任何 sudo 进程。MCP 模式没有服务端确认框，依赖 MCP 客户端自身的工具审批。
 3. **非交互探测并执行**：运行 `sudo -n -- <argv...>`，stdin 设为 `ignore`。这一步永不会提示密码：
    - 如果目标命令允许 NOPASSWD 或存在可用的 sudo ticket，命令在此直接执行，最多执行一次。
    - 如果命令本身失败（非认证原因），直接返回退出码，不再重试，避免重复副作用。
@@ -93,7 +93,8 @@ sudo 子进程运行在 `LC_MESSAGES=C` 下，避免本地化文案影响判断�
 - 注册工具 `sudo_exec`（`executionMode: "sequential"`），参数为 `command: string[]`、`reason: string`、`timeoutMs?: number`。
 - 注册 `tool_call` 处理器拦截内置 `bash` 工具中的交互式 sudo。命中后返回 `{ block: true, reason }`，引导模型改用 `sudo_exec`；可通过 `interceptBash: false` 关闭。Pi 的 codemode 通过嵌套工具调用执行内置 bash 时同样经过 `tool_call` 管线（带 `parentToolCallId`），因此也在拦截范围内。
 - 仅当 `ctx.mode === "tui"` 时使用 Pi 的 `ctx.ui.confirm` 与 `ctx.ui.custom` 遮罩输入。headless（print/json/RPC/子 agent）不会弹 UI，只能使用环境变量、密码文件或显式 askpass；没有凭据时立即返回错误。
-- `confirmWhenCached` 默认 `true`，即每次执行都确认。设为 `false` 后，只有缓存有效时才跳过确认，并在结果文本首行标记 `[confirmation skipped: ...]`。
+- `confirmWhenCached` 默认 `false`，即首次确认并缓存密码后，在缓存有效期内跳过后续确认，并在结果文本首行标记 `[confirmation skipped: ...]`。设为 `true` 时每次执行都确认。
+- `sudo_exec` 提供 `renderCall`，默认折叠态仅显示单行命令摘要，展开时显示完整命令。
 - 每次执行从 `pi.getSettings().autoSudo` 读取配置，因此修改设置无需重启；缓存仍保留在扩展实例中。
 - 注册 `/auto-sudo [status|forget]` 命令。
 - 默认导出 `registerAutoSudo`（命名导出用于测试）与 Pi 加载器需要的 default 函数。
@@ -149,7 +150,7 @@ sudo 子进程运行在 `LC_MESSAGES=C` 下，避免本地化文案影响判断�
 | `ttlMs` | `PI_AUTO_SUDO_TTL_MS` | 900000 | 0 到 24 小时 |
 | `timeoutMs` | `PI_AUTO_SUDO_TIMEOUT_MS` | 120000 | 1 秒到 30 分钟 |
 | `maxOutputBytes` | `PI_AUTO_SUDO_MAX_OUTPUT_BYTES` | 65536 | 1 KiB 到 4 MiB，按 stdout/stderr 各自计算 |
-| `confirmWhenCached` | `PI_AUTO_SUDO_CONFIRM_WHEN_CACHED` | true | 仅 Pi |
+| `confirmWhenCached` | `PI_AUTO_SUDO_CONFIRM_WHEN_CACHED` | false | 仅 Pi |
 | `interceptBash` | `PI_AUTO_SUDO_INTERCEPT_BASH` | true | 仅 Pi |
 | `autoAskpass` | `PI_AUTO_SUDO_AUTO_ASKPASS` | true | MCP 自动 askpass |
 

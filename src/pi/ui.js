@@ -1,7 +1,20 @@
-// Pi 交互界面：命令确认与遮罩密码输入。
+// Pi 交互界面：命令确认、遮罩密码输入与工具调用渲染。
 
-import { Key, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
-import { formatCommandForDisplay } from "../core/format.js";
+import { Key, Text, matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
+import { formatCommandForDisplay, formatCommandPreview, formatTextPreview } from "../core/format.js";
+
+const DEFAULT_COMMAND_PREVIEW_WIDTH = 80;
+const DEFAULT_REASON_PREVIEW_WIDTH = 100;
+
+function resolvePreviewWidth(defaultWidth, prefixWidth) {
+  const cols = process.stdout?.columns;
+  if (typeof cols === "number" && Number.isFinite(cols) && cols > 0) {
+    // Pi 的 confirm 弹窗 Text 左右各有 1 列内边距，减去前缀宽度确保单行不折行。
+    const available = Math.max(20, cols - 2 - prefixWidth);
+    return Math.min(defaultWidth, available);
+  }
+  return defaultWidth;
+}
 
 export function maskInput(buffer) {
   return "•".repeat(Array.from(buffer).length);
@@ -23,7 +36,11 @@ function isPrintable(data) {
  */
 export async function promptForSudoPassword(ctx, { argv, reason, command }) {
   if (ctx?.mode !== "tui") return null;
-  const displayCommand = command || formatCommandForDisplay(argv);
+  const commandPreview =
+    Array.isArray(argv) && argv.length > 0
+      ? formatCommandPreview(argv, { maxWidth: DEFAULT_COMMAND_PREVIEW_WIDTH })
+      : formatTextPreview(command, { maxWidth: DEFAULT_COMMAND_PREVIEW_WIDTH });
+  const reasonPreview = formatTextPreview(reason, { maxWidth: DEFAULT_REASON_PREVIEW_WIDTH });
 
   const value = await ctx.ui.custom((tui, theme, _keybindings, done) => {
     let buffer = "";
@@ -31,11 +48,11 @@ export async function promptForSudoPassword(ctx, { argv, reason, command }) {
     const render = (width) => {
       const lines = [];
       lines.push(truncateToWidth(theme.fg("warning", "  Sudo password required"), width));
-      if (displayCommand) {
-        lines.push(truncateToWidth(theme.fg("text", `  $ ${displayCommand}`), width));
+      if (commandPreview) {
+        lines.push(truncateToWidth(theme.fg("text", `  $ sudo ${commandPreview}`), width));
       }
-      if (reason) {
-        lines.push(truncateToWidth(theme.fg("muted", `  ${reason}`), width));
+      if (reasonPreview) {
+        lines.push(truncateToWidth(theme.fg("muted", `  ${reasonPreview}`), width));
       }
       lines.push("");
       const masked = maskInput(buffer);
@@ -45,7 +62,7 @@ export async function promptForSudoPassword(ctx, { argv, reason, command }) {
           width,
         ),
       );
-      lines.push(theme.fg("dim", "  Enter confirm · Esc cancel · Input is masked"));
+      lines.push(truncateToWidth(theme.fg("dim", "  Enter confirm · Esc cancel · Input is masked"), width));
       return lines;
     };
 
@@ -84,12 +101,41 @@ export async function promptForSudoPassword(ctx, { argv, reason, command }) {
 
 export async function confirmPrivilegedCommand(ctx, { argv, reason }) {
   if (ctx?.mode !== "tui") return true;
-  const lines = ["This command will run with elevated privileges:", "", `$ sudo ${formatCommandForDisplay(argv)}`];
-  if (reason) lines.push("", `Reason: ${reason}`);
-  lines.push("", "If sudo needs a password, Pi will ask in a masked dialog. The password is never shown in the chat.");
+  const commandPreview = formatCommandPreview(argv, {
+    maxWidth: resolvePreviewWidth(DEFAULT_COMMAND_PREVIEW_WIDTH, 7),
+  });
+  const reasonPreview = formatTextPreview(reason, {
+    maxWidth: resolvePreviewWidth(DEFAULT_REASON_PREVIEW_WIDTH, 8),
+  });
+  const lines = [`$ sudo ${commandPreview}`];
+  if (reasonPreview) lines.push(`Reason: ${reasonPreview}`);
 
   const options = { blockedKind: "permission" };
   if (ctx.signal) options.signal = ctx.signal;
   const confirmed = await ctx.ui.confirm("Run privileged command?", lines.join("\n"), options);
   return Boolean(confirmed);
+}
+
+/** 渲染 sudo_exec 工具调用行：默认仅显示紧凑单行摘要，展开时显示完整命令。 */
+export function renderSudoToolCall(args, theme, context) {
+  const argv = Array.isArray(args?.command) ? args.command : [];
+  const reason = typeof args?.reason === "string" ? args.reason : "";
+  const expanded = Boolean(context?.expanded);
+
+  const commandText =
+    argv.length > 0
+      ? expanded
+        ? formatCommandForDisplay(argv)
+        : formatCommandPreview(argv, { maxWidth: DEFAULT_COMMAND_PREVIEW_WIDTH })
+      : "...";
+  const reasonText = expanded ? reason.trim() : formatTextPreview(reason, { maxWidth: DEFAULT_REASON_PREVIEW_WIDTH });
+
+  const header = `${theme.fg("toolTitle", theme.bold("sudo_exec"))} ${theme.fg("text", `$ sudo ${commandText}`)}`;
+  const content = reasonText ? `${header}\n${theme.fg("muted", reasonText)}` : header;
+
+  if (context?.lastComponent && typeof context.lastComponent.setText === "function") {
+    context.lastComponent.setText(content);
+    return context.lastComponent;
+  }
+  return new Text(content, 0, 0);
 }

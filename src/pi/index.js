@@ -5,7 +5,7 @@ import { SudoExecutor } from "../core/sudo.js";
 import { normalizeConfig } from "../core/config.js";
 import { analyzeSudoUsage } from "../core/guard.js";
 import { formatDuration, formatExecutionResult } from "../core/format.js";
-import { confirmPrivilegedCommand, promptForSudoPassword } from "./ui.js";
+import { confirmPrivilegedCommand, promptForSudoPassword, renderSudoToolCall } from "./ui.js";
 
 const UNAVAILABLE_HINT_HEADLESS =
   "No interactive sudo prompt is available in this session, so the command was not run. Run Pi in an interactive terminal, or configure SUDO_PASSWORD_FILE, SUDO_PASSWORD, or SUDO_ASKPASS.";
@@ -79,6 +79,7 @@ export function registerAutoSudo(pi, { env = process.env } = {}) {
     ],
     parameters: SUDO_EXEC_PARAMETERS,
     executionMode: "sequential",
+    renderCall: renderSudoToolCall,
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       const config = readConfig(pi, env);
       executor.configure({ config, env });
@@ -89,9 +90,7 @@ export function registerAutoSudo(pi, { env = process.env } = {}) {
       };
 
       try {
-        const cached = executor.credentialStatus().cached;
-        const needsConfirmation = config.confirmWhenCached || !cached;
-        const confirmationSkipped = !needsConfirmation;
+        let confirmationSkipped = false;
 
         const result = await executor.run({
           argv: params.command,
@@ -99,10 +98,15 @@ export function registerAutoSudo(pi, { env = process.env } = {}) {
           timeoutMs: params.timeoutMs,
           cwd: ctx?.cwd ?? process.cwd(),
           signal,
-          confirm:
-            needsConfirmation && interactive
-              ? ({ argv, reason }) => confirmPrivilegedCommand(ctx, { argv, reason })
-              : undefined,
+          confirm: interactive
+            ? async ({ argv, reason }) => {
+                if (!config.confirmWhenCached && executor.credentialStatus().cached) {
+                  confirmationSkipped = true;
+                  return true;
+                }
+                return await confirmPrivilegedCommand(ctx, { argv, reason });
+              }
+            : undefined,
           passwordProvider: interactive
             ? async ({ argv, reason, command }) => {
                 const password = await promptForSudoPassword(ctx, { argv, reason, command });

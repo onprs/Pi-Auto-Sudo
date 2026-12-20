@@ -4,7 +4,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   ttlMs: 15 * 60 * 1000,
   timeoutMs: 120 * 1000,
   maxOutputBytes: 64 * 1024,
-  confirmWhenCached: true,
+  confirmWhenCached: false,
   interceptBash: true,
   autoAskpass: true,
 });

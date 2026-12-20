@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { DEFAULT_CONFIG, normalizeConfig } from "../src/core/config.js";
 
 test("returns defaults with empty inputs", () => {
-  assert.deepEqual(normalizeConfig({ settings: {}, env: {} }), { ...DEFAULT_CONFIG });
+  const config = normalizeConfig({ settings: {}, env: {} });
+  assert.deepEqual(config, { ...DEFAULT_CONFIG });
+  assert.equal(config.confirmWhenCached, false);
 });
 
 test("reads Pi settings values", () => {
@@ -12,7 +14,7 @@ test("reads Pi settings values", () => {
       ttlMs: 60_000,
       timeoutMs: 5_000,
       maxOutputBytes: 2048,
-      confirmWhenCached: false,
+      confirmWhenCached: true,
       interceptBash: false,
       autoAskpass: false,
     },
@@ -22,7 +24,7 @@ test("reads Pi settings values", () => {
     ttlMs: 60_000,
     timeoutMs: 5_000,
     maxOutputBytes: 2048,
-    confirmWhenCached: false,
+    confirmWhenCached: true,
     interceptBash: false,
     autoAskpass: false,
   });
@@ -30,18 +32,24 @@ test("reads Pi settings values", () => {
 
 test("environment variables override settings", () => {
   const config = normalizeConfig({
-    settings: { ttlMs: 60_000, interceptBash: false },
+    settings: { ttlMs: 60_000, interceptBash: false, confirmWhenCached: false },
     env: {
       PI_AUTO_SUDO_TTL_MS: "120000",
       PI_AUTO_SUDO_INTERCEPT_BASH: "true",
       PI_AUTO_SUDO_TIMEOUT_MS: "3000",
-      PI_AUTO_SUDO_CONFIRM_WHEN_CACHED: "0",
+      PI_AUTO_SUDO_CONFIRM_WHEN_CACHED: "1",
     },
   });
   assert.equal(config.ttlMs, 120_000);
   assert.equal(config.interceptBash, true);
   assert.equal(config.timeoutMs, 3000);
-  assert.equal(config.confirmWhenCached, false);
+  assert.equal(config.confirmWhenCached, true);
+
+  const disabledByEnv = normalizeConfig({
+    settings: { confirmWhenCached: true },
+    env: { PI_AUTO_SUDO_CONFIRM_WHEN_CACHED: "0" },
+  });
+  assert.equal(disabledByEnv.confirmWhenCached, false);
 });
 
 test("clamps numeric values and ignores invalid values", () => {
@@ -52,7 +60,7 @@ test("clamps numeric values and ignores invalid values", () => {
   assert.equal(config.ttlMs, 0);
   assert.equal(config.timeoutMs, 1000);
   assert.equal(config.maxOutputBytes, 1024);
-  assert.equal(config.confirmWhenCached, true);
+  assert.equal(config.confirmWhenCached, false);
 });
 
 test("clamps above maximum values", () => {

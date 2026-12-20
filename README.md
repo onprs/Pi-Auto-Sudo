@@ -124,7 +124,8 @@ Pi 中由 agent 调用 `sudo_exec`：
 }
 ```
 
-- Pi 默认在每次执行前要求确认。
+- Pi 首次执行前要求确认；在密码缓存有效期内默认跳过后续确认，可将 `confirmWhenCached` 设为 `true` 改为每次都确认。
+- 确认弹窗与密码输入框仅显示单行命令摘要与原因摘要，避免超长或多行命令遮挡选项。
 - 只有 `sudo -n` 确认当前命令需要密码后，Pi 才会弹出遮罩密码框。
 - 密码仅保存在当前进程内存中，默认 15 分钟后过期；`/auto-sudo forget` 可立即清除。
 - 命令以 argv 数组直接执行，不经过 shell。需要管道、重定向等 shell 语法时，使用 `["bash", "-lc", "..."]`。
@@ -140,7 +141,7 @@ Pi 的配置位于 `~/.pi/agent/settings.json` 的 `autoSudo` 字段：
     "ttlMs": 900000,
     "timeoutMs": 120000,
     "maxOutputBytes": 65536,
-    "confirmWhenCached": true,
+    "confirmWhenCached": false,
     "interceptBash": true,
     "autoAskpass": true
   }
@@ -152,7 +153,7 @@ Pi 的配置位于 `~/.pi/agent/settings.json` 的 `autoSudo` 字段：
 | `ttlMs` | `900000` | `PI_AUTO_SUDO_TTL_MS` | 内存中缓存密码的有效期（毫秒）；`0` 表示不缓存 |
 | `timeoutMs` | `120000` | `PI_AUTO_SUDO_TIMEOUT_MS` | 单次命令超时（毫秒），超时后终止整个 sudo 进程组 |
 | `maxOutputBytes` | `65536` | `PI_AUTO_SUDO_MAX_OUTPUT_BYTES` | stdout 与 stderr 各自保留的最大字节数 |
-| `confirmWhenCached` | `true` | `PI_AUTO_SUDO_CONFIRM_WHEN_CACHED` | `true` 表示每次都确认；`false` 表示缓存有效期间跳过确认 |
+| `confirmWhenCached` | `false` | `PI_AUTO_SUDO_CONFIRM_WHEN_CACHED` | `false` 表示缓存有效期间跳过确认；`true` 表示每次都确认 |
 | `interceptBash` | `true` | `PI_AUTO_SUDO_INTERCEPT_BASH` | 拦截 Pi 的 bash 工具中会等待密码的 `sudo` |
 | `autoAskpass` | `true` | `PI_AUTO_SUDO_AUTO_ASKPASS` | MCP 模式下没有密码来源时使用桌面 askpass 弹窗 |
 

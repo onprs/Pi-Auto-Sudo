@@ -20,10 +20,119 @@ function quoteArgument(arg) {
   return `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+// 移除常见 ANSI 转义序列，防止终端控制符破坏预览布局。
+const ANSI_ESCAPE_RE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+const LINE_BREAK_OR_TAB_RE = /[\r\n\t\u2028\u2029]+/g;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f-\x9f]/g;
+
+function isZeroWidthCodePoint(cp) {
+  return (
+    cp === 0x200b ||
+    cp === 0x200c ||
+    cp === 0x200d ||
+    cp === 0xfeff ||
+    (cp >= 0x0300 && cp <= 0x036f) ||
+    (cp >= 0x1ab0 && cp <= 0x1aff) ||
+    (cp >= 0x1dc0 && cp <= 0x1dff) ||
+    (cp >= 0x20d0 && cp <= 0x20ff) ||
+    (cp >= 0xfe00 && cp <= 0xfe0f) ||
+    (cp >= 0xfe20 && cp <= 0xfe2f) ||
+    (cp >= 0xe0100 && cp <= 0xe01ef)
+  );
+}
+
+function isWideCodePoint(cp) {
+  return (
+    cp >= 0x1100 &&
+    (cp <= 0x115f ||
+      cp === 0x2329 ||
+      cp === 0x232a ||
+      (cp >= 0x2e80 && cp <= 0x3247 && cp !== 0x303f) ||
+      (cp >= 0x3250 && cp <= 0x4dbf) ||
+      (cp >= 0x4e00 && cp <= 0xa4c6) ||
+      (cp >= 0xa960 && cp <= 0xa97c) ||
+      (cp >= 0xac00 && cp <= 0xd7a3) ||
+      (cp >= 0xf900 && cp <= 0xfaff) ||
+      (cp >= 0xfe10 && cp <= 0xfe19) ||
+      (cp >= 0xfe30 && cp <= 0xfe6b) ||
+      (cp >= 0xff01 && cp <= 0xff60) ||
+      (cp >= 0xffe0 && cp <= 0xffe6) ||
+      (cp >= 0x1b000 && cp <= 0x1b001) ||
+      (cp >= 0x1f200 && cp <= 0x1f251) ||
+      (cp >= 0x1f300 && cp <= 0x1f9ff) ||
+      (cp >= 0x1fa00 && cp <= 0x1faff) ||
+      (cp >= 0x20000 && cp <= 0x3fffd))
+  );
+}
+
+function charDisplayWidth(cp) {
+  if (isZeroWidthCodePoint(cp)) return 0;
+  return isWideCodePoint(cp) ? 2 : 1;
+}
+
+function stringDisplayWidth(text) {
+  let width = 0;
+  for (const ch of text) {
+    width += charDisplayWidth(ch.codePointAt(0));
+  }
+  return width;
+}
+
+function sanitizeSingleLine(text) {
+  if (typeof text !== "string" || text.length === 0) return "";
+  return text
+    .replace(ANSI_ESCAPE_RE, "")
+    .replace(LINE_BREAK_OR_TAB_RE, " ")
+    .replace(CONTROL_CHAR_RE, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function sliceToDisplayWidth(text, maxWidth) {
+  if (maxWidth <= 0) return "";
+  let out = "";
+  let width = 0;
+  for (const ch of text) {
+    const w = charDisplayWidth(ch.codePointAt(0));
+    if (width + w > maxWidth) break;
+    out += ch;
+    width += w;
+  }
+  return out.trimEnd();
+}
+
 /** 仅用于向用户展示，不会交给 shell 执行。 */
 export function formatCommandForDisplay(argv) {
   if (!Array.isArray(argv)) return "";
   return argv.map((arg) => quoteArgument(String(arg))).join(" ");
+}
+
+/** 将任意文本清理为紧凑的单行预览，按显示列宽截断。 */
+export function formatTextPreview(text, { maxWidth = 100 } = {}) {
+  const normalized = sanitizeSingleLine(typeof text === "string" ? text : "");
+  if (!normalized) return "";
+  const limit = Number.isFinite(maxWidth) ? Math.max(1, Math.floor(maxWidth)) : 100;
+  if (stringDisplayWidth(normalized) <= limit) return normalized;
+  if (limit === 1) return "…";
+  return `${sliceToDisplayWidth(normalized, limit - 1)}…`;
+}
+
+/** 生成用于确认框、密码框与折叠工具行的单行命令摘要，不展示完整超长或多行命令。 */
+export function formatCommandPreview(argv, { maxWidth = 80 } = {}) {
+  if (!Array.isArray(argv) || argv.length === 0) return "";
+  const full = formatCommandForDisplay(argv);
+  const normalized = sanitizeSingleLine(full);
+  if (!normalized) return "";
+  const limit = Number.isFinite(maxWidth) ? Math.max(1, Math.floor(maxWidth)) : 80;
+  if (stringDisplayWidth(normalized) <= limit) return normalized;
+  if (limit === 1) return "…";
+
+  const suffix = `… (${full.length} chars)`;
+  const suffixWidth = stringDisplayWidth(suffix);
+  if (limit - suffixWidth >= 12) {
+    return `${sliceToDisplayWidth(normalized, limit - suffixWidth)}${suffix}`;
+  }
+  return `${sliceToDisplayWidth(normalized, limit - 1)}…`;
 }
 
 export function formatExecutionResult(result) {
