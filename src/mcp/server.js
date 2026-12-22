@@ -46,7 +46,7 @@ export function createMcpServer(options = {}) {
     {
       title: "Run privileged command (sudo)",
       description:
-        "Run a command with sudo privileges without waiting for a password prompt. command is an argv array without a leading sudo. Uses an existing sudo ticket or NOPASSWD, configured password sources, or a desktop askpass helper; if none is available it fails immediately. Never include passwords in command or reason.",
+        "Run a command with sudo privileges without waiting for a password prompt. command is an argv array without a leading sudo. Uses an existing sudo ticket or NOPASSWD, a cached credential, configured password sources, or a desktop password prompt; if none is available it fails immediately. Never include passwords in command or reason.",
       inputSchema: {
         command: z.array(z.string()).min(1).describe("Command and arguments as an argv array, without a leading sudo."),
         reason: z

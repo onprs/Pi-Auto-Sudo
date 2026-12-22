@@ -1,6 +1,6 @@
 {
   "name": "pi-auto-sudo",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Non-interactive sudo for Pi and MCP agents: run privileged commands without hanging on a password prompt.",
   "type": "module",
   "license": "MIT",
@@ -27,8 +27,8 @@
     "node": ">=22.19.0"
   },
   "bin": {
-    "pi-auto-sudo": "./src/cli.js",
-    "pi-auto-sudo-askpass": "./bin/pi-auto-sudo-askpass"
+    "pi-auto-sudo": "src/cli.js",
+    "pi-auto-sudo-askpass": "bin/pi-auto-sudo-askpass"
   },
   "files": [
     "src",

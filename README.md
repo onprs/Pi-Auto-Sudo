@@ -107,7 +107,7 @@ MCP 服务不会在终端中等待密码，也不会把密码作为工具参数�
 
 3. **桌面密码弹窗**
 
-   Linux 安装 `zenity` 或 `kdialog`，macOS 使用内置的 `osascript`。存在图形显示时，MCP 服务会在需要密码时弹出遮罩对话框。设置 `PI_AUTO_SUDO_AUTO_ASKPASS=0` 可关闭自动弹窗；设置 `SUDO_ASKPASS` 可使用自己的 askpass 程序。
+   Linux 安装 `zenity` 或 `kdialog`，macOS 使用内置的 `osascript`。存在图形显示时，MCP 服务会在需要密码时弹出遮罩对话框；输入一次后会在当前进程内存中按 `ttlMs`（默认 15 分钟）缓存，后续调用无需重复输入。设置 `PI_AUTO_SUDO_AUTO_ASKPASS=0` 可关闭自动弹窗；设置 `SUDO_ASKPASS` 可使用自己的 askpass 程序。
 
 4. **sudoers 中的 NOPASSWD 规则**
 

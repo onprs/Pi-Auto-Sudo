@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeConfig } from "./config.js";
 import { CredentialCache, CredentialError, loadStaticPassword } from "./credentials.js";
-import { isExecutableFile, resolveAskpass } from "./askpass.js";
+import { isExecutableFile, promptDesktopPassword, resolveAskpass } from "./askpass.js";
 import { runProcess } from "./process.js";
 import { redactSecrets } from "./redact.js";
 import { formatCommandForDisplay } from "./format.js";
@@ -131,6 +131,8 @@ function sourceLabel(source) {
       return "SUDO_PASSWORD";
     case "ui-password":
       return "the password prompt";
+    case "askpass-auto":
+      return "the desktop password prompt";
     default:
       return "the configured credential";
   }
@@ -377,9 +379,10 @@ export class SudoExecutor {
       }
     }
 
+    let ask = null;
     if (!auth) {
       const mode = options.askpassMode ?? settings.askpassMode;
-      const ask = resolveAskpass({ env, mode, config, platform: this.#platform });
+      ask = resolveAskpass({ env, mode, config, platform: this.#platform });
       if (ask?.kind === "invalid") {
         return this.#simple("unavailable", `${ask.message}. The command was not run.`, {
           argv,
@@ -389,11 +392,11 @@ export class SudoExecutor {
           secrets,
         });
       }
-      if (ask) {
+      if (ask?.kind === "explicit") {
         auth = {
           kind: "askpass",
           path: ask.path,
-          source: ask.kind === "auto" ? "askpass-auto" : "askpass",
+          source: "askpass",
         };
       }
     }
@@ -436,6 +439,60 @@ export class SudoExecutor {
           source: typeof provided === "object" && provided?.source ? provided.source : "ui-password",
         };
         secrets.add(password);
+      }
+    }
+
+    if (!auth && ask?.kind === "auto") {
+      const prompted = await promptDesktopPassword({
+        env,
+        platform: this.#platform,
+        argv,
+        reason,
+        cwd,
+        timeoutMs,
+        signal: options.signal,
+        killGraceMs: settings.killGraceMs,
+      });
+      if (prompted.status === "aborted") {
+        return this.#finalize(
+          "aborted",
+          "askpass-auto",
+          { exitCode: null, signal: null, stdout: "", stderr: "", timedOut: false, aborted: true },
+          { argv, reason, timeoutMs, startedAt, secrets },
+        );
+      }
+      if (prompted.status === "timeout") {
+        return this.#finalize(
+          "timeout",
+          "askpass-auto",
+          { exitCode: null, signal: null, stdout: "", stderr: "", timedOut: true, aborted: false },
+          { argv, reason, timeoutMs, startedAt, secrets },
+        );
+      }
+      if (prompted.status === "cancelled") {
+        return this.#cancelled("Cancelled: no sudo password was provided. The command was not run.", {
+          argv,
+          reason,
+          timeoutMs,
+          startedAt,
+        });
+      }
+      if (prompted.status === "error") {
+        return this.#simple("unavailable", `Password prompt failed: ${prompted.message}`, {
+          argv,
+          reason,
+          timeoutMs,
+          startedAt,
+          secrets,
+        });
+      }
+      if (prompted.status === "ok") {
+        auth = {
+          kind: "password",
+          password: prompted.password,
+          source: "askpass-auto",
+        };
+        secrets.add(prompted.password);
       }
     }
 

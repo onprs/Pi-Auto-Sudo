@@ -326,3 +326,109 @@ test("status reports sudo availability and credential sources without secrets", 
   assert.match(text, /static password \(environment\)/);
   assert.equal(text.includes("s3cr3t-status-value"), false);
 });
+
+test("autoAskpass caches the desktop password, redacts output, handles failures, and respects autoAskpass=false", async (t) => {
+  const password = "desktop-gui-secret";
+  const fake = createFakeSudo({
+    FAKE_SUDO_MODE: "password",
+    FAKE_SUDO_PASSWORD: password,
+    FAKE_SUDO_LEAK_OUTPUT: "1",
+  });
+  t.after(fake.cleanup);
+
+  const guiLog = path.join(fake.dir, "zenity-calls.log");
+  const zenity = path.join(fake.dir, "zenity");
+  fs.writeFileSync(
+    zenity,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+const countFile = ${JSON.stringify(guiLog)};
+const count = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) + 1 : 1;
+fs.writeFileSync(countFile, String(count));
+const modeFile = ${JSON.stringify(path.join(fake.dir, "gui-mode"))};
+const mode = fs.existsSync(modeFile) ? fs.readFileSync(modeFile, "utf8").trim() : "right";
+if (mode === "cancel") process.exit(1);
+if (mode === "timeout") process.exit(5);
+if (mode === "wrong-first") {
+  process.stdout.write((count === 1 ? "wrong-gui-pw" : ${JSON.stringify(password)}) + "\\n");
+} else {
+  process.stdout.write(${JSON.stringify(password)} + "\\n");
+}
+`,
+    { mode: 0o755 },
+  );
+
+  const env = {
+    ...fake.env,
+    PATH: `${path.dirname(process.execPath)}${path.delimiter}${fake.dir}${path.delimiter}${fake.env.PATH ?? ""}`,
+    DISPLAY: ":0",
+  };
+
+  // autoAskpass=false 时不弹窗，直接失败。
+  const disabledExecutor = new SudoExecutor({
+    env,
+    config: { autoAskpass: false },
+    askpassMode: "auto",
+    unavailableHint: "no credential",
+  });
+  const disabledRes = await disabledExecutor.run({ argv: ["id"], reason: "Disabled autoAskpass" });
+  assert.equal(disabledRes.status, "unavailable");
+  assert.equal(fs.existsSync(guiLog), false);
+
+  // 显式 passwordProvider 优先于自动桌面弹窗。
+  const providerExecutor = new SudoExecutor({
+    env,
+    askpassMode: "auto",
+    passwordProvider: async () => ({ password, source: "ui-password" }),
+  });
+  const providerRes = await providerExecutor.run({ argv: ["id"], reason: "Prefer explicit provider" });
+  assert.equal(providerRes.status, "success");
+  assert.equal(providerRes.authMode, "ui-password");
+  assert.equal(fs.existsSync(guiLog), false);
+
+  // 首次弹窗输入密码后，后续调用复用内存缓存且不再弹窗。
+  const executor = new SudoExecutor({ env, askpassMode: "auto" });
+  const first = await executor.run({ argv: ["id"], reason: "First desktop run" });
+  assert.equal(first.status, "success");
+  assert.equal(first.authMode, "askpass-auto");
+  assert.equal(first.cachedCredential, true);
+  assert.match(first.stdout, /\[redacted\]/);
+  assert.equal(first.stdout.includes(password), false);
+  assert.equal(fs.readFileSync(guiLog, "utf8"), "1");
+
+  const second = await executor.run({ argv: ["whoami"], reason: "Second desktop run" });
+  assert.equal(second.status, "success");
+  assert.equal(second.authMode, "cached-password");
+  assert.equal(second.cachedCredential, true);
+  assert.equal(fs.readFileSync(guiLog, "utf8"), "1");
+  assert.deepEqual(readCalls(fake.logPath).slice(-4).map((call) => call.flag), ["-n", "-S", "-n", "-S"]);
+
+  // 取消与超时不应触发 sudo -S，也不应写入缓存。
+  executor.forgetCredentials();
+  fs.writeFileSync(path.join(fake.dir, "gui-mode"), "cancel");
+  const cancelled = await executor.run({ argv: ["id"], reason: "Cancel desktop prompt" });
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.cachedCredential, false);
+
+  fs.writeFileSync(path.join(fake.dir, "gui-mode"), "timeout");
+  const timedOut = await executor.run({ argv: ["id"], reason: "Timeout desktop prompt" });
+  assert.equal(timedOut.status, "timeout");
+  assert.equal(timedOut.timedOut, true);
+  assert.equal(timedOut.cachedCredential, false);
+
+  // 密码错误时清缓存并提示，下次重新弹窗成功后缓存。
+  fs.unlinkSync(guiLog);
+  fs.writeFileSync(path.join(fake.dir, "gui-mode"), "wrong-first");
+  const retryExecutor = new SudoExecutor({ env, askpassMode: "auto" });
+  const bad = await retryExecutor.run({ argv: ["id"], reason: "Wrong desktop password" });
+  assert.equal(bad.status, "auth-failed");
+  assert.match(bad.errorMessage ?? "", /desktop password prompt/);
+  assert.equal(bad.cachedCredential, false);
+  assert.equal(retryExecutor.credentialStatus().cached, false);
+
+  const recovered = await retryExecutor.run({ argv: ["id"], reason: "Retry desktop password" });
+  assert.equal(recovered.status, "success");
+  assert.equal(recovered.authMode, "askpass-auto");
+  assert.equal(recovered.cachedCredential, true);
+  assert.equal(fs.readFileSync(guiLog, "utf8"), "2");
+});

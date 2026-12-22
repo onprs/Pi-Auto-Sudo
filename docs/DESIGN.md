@@ -56,13 +56,13 @@ npm 包通过 `package.json` 的 `pi.extensions` 指向 `src/pi/index.js`；两�
 4. **选择认证方式**（仅在明确需要密码后）：
    1. 内存中未过期的缓存密码；
    2. `SUDO_PASSWORD_FILE`（优先）或 `SUDO_PASSWORD`；
-   3. `SUDO_ASKPASS`（Pi TUI 模式关闭此步）；
-   4. 自动桌面 askpass（仅 MCP 的 `auto` 模式且检测到图形环境与 zenity/kdialog/osascript）；
-   5. 交互式密码提供器（Pi TUI 的遮罩输入框）；
+   3. 显式 `SUDO_ASKPASS`（Pi TUI 模式关闭此步）；
+   4. 交互式密码提供器（Pi TUI 的遮罩输入框）；
+   5. 自动桌面密码弹窗（仅 `auto` 模式且检测到图形环境与 zenity/kdialog/osascript）；
    6. 都没有：立即返回不可用错误与配置提示。
 5. **认证执行**：
-   - 密码方式：`sudo -S -p '' -- <argv...>`，通过 stdin 写入单行密码并立即关闭。由于上一步 `sudo -n` 已确认该命令需要认证，sudo 会读取这行密码，密码不会残留在命令的 stdin 中。
-   - askpass 方式：`sudo -A -- <argv...>`，stdin 为 `ignore`，密码由外部或内置图形 helper 收集，不经过本进程。
+   - 密码方式（含缓存密码、静态密码、Pi 遮罩输入以及内置自动桌面弹窗）：`sudo -S -p '' -- <argv...>`，通过 stdin 写入单行密码并立即关闭。由于上一步 `sudo -n` 已确认该命令需要认证，sudo 会读取这行密码，密码不会残留在命令的 stdin 中。认证成功后按 `ttlMs` 缓存在当前进程内存中。
+   - 显式 `SUDO_ASKPASS` 方式：`sudo -A -- <argv...>`，stdin 为 `ignore`，密码由外部 helper 收集，不经过本进程，也不在本进程缓存。
 6. **结果处理**：认证失败时清除缓存并返回 `auth-failed`；认证成功但命令失败时保留缓存并返回命令退出码。超时或取消时终止整个进程组（POSIX 下负 PID 的 SIGTERM，宽限期后 SIGKILL）。
 
 ### 为什么先尝试 `sudo -n`
@@ -129,8 +129,8 @@ sudo 子进程运行在 `LC_MESSAGES=C` 下，避免本地化文案影响判断�
   - `sudo_exec`：输入 `command: string[]`、`reason: string`、`timeoutMs?: number`，返回格式化结果文本与 `isError`。工具注解标记为 destructive / open-world。
   - `sudo_status`：只读诊断，返回 sudo 路径、`sudo -n true` 探测结果、缓存状态、凭据来源类型；不返回密码。
 - 服务器 instructions 明确要求模型：需要 root 权限时使用 `sudo_exec`，不要在 shell 中运行交互式 sudo，不要重试未知凭据，向用户说明如何配置。
-- MCP 模式下 `askpassMode: "auto"`：优先显式 `SUDO_ASKPASS`，否则在存在图形环境与 zenity/kdialog/osascript 时使用内置 helper。
-- 每次 `sudo_exec` 的最大等待时间为配置的 `timeoutMs`（默认 120 秒），超时终止进程组；桌面 askpass 弹窗也受此超时约束。
+- MCP 模式下 `askpassMode: "auto"`：优先显式 `SUDO_ASKPASS`，否则在存在图形环境与 zenity/kdialog/osascript 时弹出内置桌面密码框，收回密码经 `sudo -S` 认证并在内存中按 `ttlMs` 缓存，与 Pi 保持一致。
+- 每次 `sudo_exec` 的最大等待时间为配置的 `timeoutMs`（默认 120 秒），超时终止进程组；桌面弹窗也受此超时约束。
 - 并发工具调用由执行器内部队列串行化。
 
 ### 内置 askpass helper
@@ -178,6 +178,6 @@ sudo 子进程运行在 `LC_MESSAGES=C` 下，避免本地化文案影响判断�
 
 - 不采用 MCP elicitation：Pi 不支持 elicitation，各客户端对敏感输入的处理不一致；MCP 版本通过环境、密码文件或桌面 askpass 获取密码。
 - 不自动修改 sudoers 或设置 NOPASSWD。
-- 不缓存 askpass 获取的密码，因为密码不经过本进程；后续调用依赖 sudo 自身 ticket 或再次弹窗/每次输入。
+- 仅对显式配置的外部 `SUDO_ASKPASS` 保持 `sudo -A`（不经过本进程也不缓存）；内置自动桌面弹窗与 Pi TUI 一致，经 `sudo -S` 认证并按 `ttlMs` 缓存在内存中。
 - 缓存按进程共享，不跨会话隔离；Pi 通过 session_start/session_shutdown 清空同一扩展实例的缓存。
 - 原生 Windows 仅能提供状态与明确的不可用错误。
